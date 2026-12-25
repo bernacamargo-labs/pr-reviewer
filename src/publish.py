@@ -1,12 +1,13 @@
 """Apply the policy and post the review. The only step that holds the App token."""
 import os
 import sys
+import urllib.error
 
 import yaml
 
 import gh
 from decide import decide
-from render import body, parse_result
+from render import body, comments, parse_result, split_findings
 
 
 def dismiss(app_token, read_token, repo, number, states, message):
@@ -55,8 +56,21 @@ def publish(app_token, read_token, repo, number, sha, workflow, policy_path, wan
     event, reasons = decide(files, pr["changed_files"], policy, result)
     dismiss(app_token, read_token, repo, number, {"APPROVED", "CHANGES_REQUESTED"},
             "Substituída por uma revisão mais nova.")
-    gh.call(app_token, "POST", f"/repos/{repo}/pulls/{number}/reviews",
-            {"commit_id": sha, "event": event, "body": body(event, reasons, result, repo, sha)})
+
+    def post(inline, rest):
+        gh.call(app_token, "POST", f"/repos/{repo}/pulls/{number}/reviews",
+                {"commit_id": sha, "event": event, "comments": comments(inline),
+                 "body": body(event, reasons, result, repo, sha, inline, rest)})
+
+    inline, rest = split_findings(result["findings"], files)
+    try:
+        post(inline, rest)
+    except urllib.error.HTTPError as e:
+        # One line GitHub does not accept refuses the whole review.
+        if e.code != 422 or not inline:
+            raise
+        print("GitHub refused the line comments; posting every finding in the text")
+        post(*split_findings(result["findings"], []))
     print(f"posted {event}: {'; '.join(reasons)}")
     return 0
 

@@ -4,6 +4,7 @@ import re
 from urllib.parse import quote
 
 MARKER = "<!-- pr-reviewer -->"
+MAX_LISTED = 20
 CATEGORIES = {"security_high_or_critical", "data_deletion", "public_api_change"}
 SEVERITIES = ["grave", "medio", "baixo"]
 LABELS = {"grave": "Grave", "medio": "Médio", "baixo": "Baixo"}
@@ -46,13 +47,43 @@ def clean(text, limit):
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
-def body(event, reasons, result, repo, sha):
+def diff_lines(patch):
+    """Line numbers of the new file that a patch shows, the only ones GitHub takes."""
+    lines, n = set(), None
+    for row in (patch or "").split("\n"):
+        hunk = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)", row)
+        if hunk:
+            n = int(hunk.group(1))
+        elif n is not None and row[:1] in ("+", " "):
+            lines.add(n)
+            n += 1
+    return lines
+
+
+def split_findings(findings, files):
+    """Worst first: (findings to comment on their line, findings for the review text)."""
+    shown = {f["filename"]: diff_lines(f.get("patch")) for f in files}
+    inline, rest = [], []
+    for f in sorted(findings, key=lambda f: SEVERITIES.index(f["severity"])):
+        fits = len(inline) < MAX_LISTED and f["line"] in shown.get(f["file"], ())
+        (inline if fits else rest).append(f)
+    return inline, rest
+
+
+def comments(inline):
+    return [{"path": f["file"], "line": f["line"], "side": "RIGHT",
+             "body": f"**{LABELS[f['severity']]}**: {clean(f['title'], 200)}\n\n{clean(f['detail'], 1500)}"}
+            for f in inline]
+
+
+def body(event, reasons, result, repo, sha, inline, rest):
     lines = [MARKER, f"{HEADLINES[event]} Motivo: {'; '.join(reasons)}.", ""]
     lines += [clean(result["summary"], 3000), ""]
-    findings = sorted(result["findings"], key=lambda f: SEVERITIES.index(f["severity"]))
-    if findings:
-        lines.append("**Achados**")
-        for f in findings[:20]:
+    if inline:
+        lines += [f"Achados comentados na linha: {len(inline)}.", ""]
+    if rest:
+        lines.append("**Achados fora das linhas do diff**" if inline else "**Achados**")
+        for f in rest[:MAX_LISTED]:
             path = clean(f["file"], 300).replace("`", "").replace("\n", " ")
             anchor = f"#L{f['line']}" if f["line"] > 0 else ""
             where = f"{path}:{f['line']}" if anchor else path
@@ -60,9 +91,9 @@ def body(event, reasons, result, repo, sha):
             title = clean(f["title"], 200).replace("\n", " ")
             detail = clean(f["detail"], 1500).replace("\n", "\n  ")
             lines.append(f"- **{LABELS[f['severity']]}** · [`{where}`]({url}): {title}\n  {detail}")
-        if len(findings) > 20:
-            lines.append(f"- E mais {len(findings) - 20} achados não listados.")
-    else:
+        if len(rest) > MAX_LISTED:
+            lines.append(f"- E mais {len(rest) - MAX_LISTED} achados não listados.")
+    elif not inline:
         lines.append("Nenhum achado.")
     lines += ["", f"_Revisão automática do commit `{sha[:12]}`._"]
     return "\n".join(lines)
