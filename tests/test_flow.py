@@ -6,7 +6,7 @@ import pytest
 import gh
 import prepare
 import publish
-from render import MARKER, body, parse_result
+from render import MARKER, body, diff_lines, parse_result, split_findings
 
 REPO, SHA, OLD = "o/r", "a" * 40, "b" * 40
 POLICY = "red:\n  paths:\n    - infra/**\n"
@@ -16,7 +16,7 @@ GOOD = json.dumps({"summary": "ok", "review_complete": True, "red_categories": [
 class Fake:
     def __init__(self, monkeypatch, files=("web/a.ts",), policy=POLICY, ci="success", head=SHA,
                  reviews=(), head_repo=REPO):
-        self.writes = []
+        self.writes, self.refuse = [], None
         self.pr = {"number": 7, "state": "open", "changed_files": len(files), "title": "t", "body": "",
                    "head": {"sha": head, "ref": "h", "repo": {"full_name": head_repo}},
                    "base": {"sha": "c" * 40, "ref": "main"}, "user": {"login": "me"}}
@@ -27,6 +27,8 @@ class Fake:
     def call(self, token, method, path, data=None, accept=""):
         if method != "GET":
             assert token == "app", "writes must use the App token"
+            if data.get("comments") and self.refuse:
+                raise gh.urllib.error.HTTPError(path, self.refuse, "no", {}, None)
             self.writes.append((method, path, data))
             return None
         assert token == "read"
@@ -126,6 +128,61 @@ def test_body_neutralizes_pings_and_hidden_text():
     res = parse_result(json.dumps({
         "summary": "oi @alguem <!-- x -->", "review_complete": True, "red_categories": [],
         "findings": [{"severity": "baixo", "file": "a b.ts", "line": 3, "title": "t", "detail": "d"}]}))
-    text = body("COMMENT", ["r"], res, REPO, SHA)
+    text = body("COMMENT", ["r"], res, REPO, SHA, [], res["findings"])
     assert "@alguem" not in text and text.count("<!--") == 1
     assert f"/blob/{SHA}/a%20b.ts#L3" in text
+
+
+PATCH = "@@ -1,3 +1,4 @@ fn\n a\n-b\n+B\n+C\n d\n@@ -20 +21,2 @@\n x\n+y\n\\ No newline at end of file"
+
+
+def finding(line, file="web/a.ts", severity="medio", title="t"):
+    return {"severity": severity, "file": file, "line": line, "title": title, "detail": "d @x"}
+
+
+def raw(*findings):
+    return json.dumps({**json.loads(GOOD), "findings": list(findings)})
+
+
+def test_diff_lines():
+    assert diff_lines(PATCH) == {1, 2, 3, 4, 21, 22}
+    assert diff_lines(None) == diff_lines("") == set()
+    assert diff_lines("@@ -1,2 +0,0 @@\n-a\n-b") == set()
+
+
+def test_findings_go_to_the_line_or_to_the_text(monkeypatch):
+    f = Fake(monkeypatch)
+    f.files[0]["patch"] = PATCH
+    f.publish(raw(finding(2), finding(10, title="longe"), finding(2, "web/b.ts", title="outro")))
+    review = f.writes[-1][2]
+    assert [(c["path"], c["line"], c["side"]) for c in review["comments"]] == [("web/a.ts", 2, "RIGHT")]
+    assert "@x" not in review["comments"][0]["body"]
+    assert "linha: 1." in review["body"]
+    assert "longe" in review["body"] and "outro" in review["body"]
+    assert "Nenhum achado" not in review["body"]
+
+
+def test_only_line_comments(monkeypatch):
+    f = Fake(monkeypatch)
+    f.files[0]["patch"] = PATCH
+    f.publish(raw(finding(2, severity="grave")))
+    review = f.writes[-1][2]
+    assert review["event"] == "REQUEST_CHANGES" and len(review["comments"]) == 1
+    assert "Nenhum achado" not in review["body"]
+
+
+def test_refused_line_comments_fall_back_to_the_text(monkeypatch):
+    f = Fake(monkeypatch)
+    f.files[0]["patch"], f.refuse = PATCH, 422
+    assert f.publish(raw(finding(2, title="na linha"))) == 0
+    review = f.writes[-1][2]
+    assert review["comments"] == [] and "na linha" in review["body"]
+    f.refuse = 500
+    with pytest.raises(gh.urllib.error.HTTPError):
+        f.publish(raw(finding(2)))
+
+
+def test_nothing_is_lost_past_the_limit():
+    many = [finding(2) for _ in range(25)] + [finding(2, severity="grave")]
+    inline, rest = split_findings(many, [{"filename": "web/a.ts", "patch": PATCH}])
+    assert (len(inline), len(rest)) == (20, 6) and inline[0]["severity"] == "grave"

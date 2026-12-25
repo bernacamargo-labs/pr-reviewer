@@ -17,6 +17,12 @@ Se o repo informa `ci-workflow`, o bot só revisa depois que esse CI passa. Um c
 
 A aprovação ignora `green` e `default: red` da política: esses campos descrevem auto-merge, não aprovação.
 
+## Onde ficam os achados
+
+Um achado em linha que o diff mostra vira comentário nessa linha. Os demais ficam no texto da revisão, com link para o arquivo. Se o GitHub recusar os comentários de linha, todos vão para o texto.
+
+O bot não resolve comentários antigos: uma revisão nova pode repetir um achado que continua no código.
+
 ## Segurança
 
 - O Claude só tem ferramentas de leitura, presas às pastas do PR (`--restricted --safe-mode`), e não recebe token do GitHub.
