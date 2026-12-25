@@ -1,0 +1,39 @@
+# pr-reviewer
+
+Revisa os PRs dos repos da `bernacamargo-labs` com o Claude e publica o resultado como um GitHub App. O bot nunca faz merge.
+
+## Como decide
+
+| Situação | Resultado |
+|---|---|
+| Toca um caminho de `red.paths` ou `.github/**` | só comentário |
+| O Claude marca uma categoria vermelha (segurança alta, exclusão de dados, API pública) | só comentário |
+| Repo sem `.github/auto-merge-policy.yml` na branch padrão | só comentário |
+| Revisão ou lista de arquivos incompleta | só comentário |
+| Achado grave | pede mudanças |
+| Nenhum dos casos acima | aprova |
+
+Se o repo informa `ci-workflow`, o bot só revisa depois que esse CI passa. Um commit novo derruba a aprovação anterior quando o workflow roda de novo, não no instante do push.
+
+A aprovação ignora `green` e `default: red` da política: esses campos descrevem auto-merge, não aprovação.
+
+## Segurança
+
+- O Claude só tem ferramentas de leitura, presas às pastas do PR (`--restricted --safe-mode`), e não recebe token do GitHub.
+- O token do App só existe no job `publish`, que valida a resposta e aplica a regra em `src/decide.py`.
+- A política é lida da branch padrão, nunca do PR.
+- PRs de fork são ignorados.
+
+## Ligar em um repo
+
+1. Instale o App no repo.
+2. Cadastre os secrets `CLAUDE_CODE_OAUTH_TOKEN`, `REVIEWER_CLIENT_ID` e `REVIEWER_PRIVATE_KEY` no repo. No plano free, secrets da org não chegam a repos privados.
+3. Adicione um workflow que chame `bernacamargo-labs/pr-reviewer/.github/workflows/review.yml@main`.
+
+O App precisa só de **Pull requests: Read and write**.
+
+## Testes
+
+```bash
+uv run --no-project --with pyyaml==6.0.2 --with pytest==8.4.2 pytest -q
+```

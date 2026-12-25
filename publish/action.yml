@@ -1,0 +1,28 @@
+name: Publish the review
+description: Apply the repository's policy and post the review as the App.
+inputs:
+  app-token: {required: true, description: App token with pull-requests write}
+  token: {required: true, description: Read-only GITHUB_TOKEN}
+  pr-number: {required: true, description: Pull request number}
+  sha: {required: true, description: Reviewed commit}
+  review-wanted: {required: true, description: Whether a review was due}
+  result: {required: false, description: Review as JSON}
+  ci-workflow: {required: false, description: Workflow file that must have passed}
+  policy-path: {required: true, description: Policy file on the default branch}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        APP_TOKEN: ${{ inputs.app-token }}
+        GH_TOKEN: ${{ inputs.token }}
+        PR_NUMBER: ${{ inputs.pr-number }}
+        HEAD_SHA: ${{ inputs.sha }}
+        REVIEW_WANTED: ${{ inputs.review-wanted }}
+        RESULT: ${{ inputs.result }}
+        CI_WORKFLOW: ${{ inputs.ci-workflow }}
+        POLICY_PATH: ${{ inputs.policy-path }}
+      run: |
+        python3 -m venv "$RUNNER_TEMP/venv"
+        "$RUNNER_TEMP/venv/bin/pip" install --quiet pyyaml==6.0.2
+        "$RUNNER_TEMP/venv/bin/python" "$GITHUB_ACTION_PATH/../src/publish.py"

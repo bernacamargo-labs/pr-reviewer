@@ -1,0 +1,28 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["summary", "review_complete", "red_categories", "findings"],
+  "properties": {
+    "summary": {"type": "string"},
+    "review_complete": {"type": "boolean"},
+    "red_categories": {
+      "type": "array",
+      "items": {"enum": ["security_high_or_critical", "data_deletion", "public_api_change"]}
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["severity", "file", "line", "title", "detail"],
+        "properties": {
+          "severity": {"enum": ["grave", "medio", "baixo"]},
+          "file": {"type": "string"},
+          "line": {"type": "integer"},
+          "title": {"type": "string"},
+          "detail": {"type": "string"}
+        }
+      }
+    }
+  }
+}

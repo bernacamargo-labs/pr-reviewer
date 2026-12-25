@@ -1,0 +1,75 @@
+name: Review
+on:
+  workflow_call:
+    inputs:
+      pr-number: {type: string, default: ""}
+      head-sha: {type: string, default: ""}
+      ci-workflow: {type: string, default: ""}
+      policy-path: {type: string, default: .github/auto-merge-policy.yml}
+      model: {type: string, default: claude-opus-5-6}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: {required: true}
+      REVIEWER_CLIENT_ID: {required: true}
+      REVIEWER_PRIVATE_KEY: {required: true}
+
+permissions:
+  contents: read
+  pull-requests: read
+  actions: read
+
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      pr: ${{ steps.prepare.outputs.pr }}
+      sha: ${{ steps.prepare.outputs.sha }}
+      wanted: ${{ steps.prepare.outputs.review }}
+      result: ${{ steps.review.outputs.result }}
+    steps:
+      - id: prepare
+        uses: bernacamargo-labs/pr-reviewer/prepare@main
+        with:
+          token: ${{ github.token }}
+          pr-number: ${{ inputs.pr-number }}
+          head-sha: ${{ inputs.head-sha }}
+          ci-workflow: ${{ inputs.ci-workflow }}
+      - if: steps.prepare.outputs.review == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.prepare.outputs.sha }}
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+      - id: review
+        if: steps.prepare.outputs.review == 'true'
+        uses: bernacamargo-labs/pr-reviewer/review@main
+        with:
+          claude-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          model: ${{ inputs.model }}
+          base: ${{ steps.prepare.outputs.base }}
+          sha: ${{ steps.prepare.outputs.sha }}
+
+  # Runs after a failed review too, so an approval of an older commit is dropped.
+  publish:
+    needs: review
+    if: ${{ !cancelled() && needs.review.outputs.pr != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.REVIEWER_CLIENT_ID }}
+          private-key: ${{ secrets.REVIEWER_PRIVATE_KEY }}
+          permission-pull-requests: write
+      - uses: bernacamargo-labs/pr-reviewer/publish@main
+        with:
+          app-token: ${{ steps.app.outputs.token }}
+          token: ${{ github.token }}
+          pr-number: ${{ needs.review.outputs.pr }}
+          sha: ${{ needs.review.outputs.sha }}
+          review-wanted: ${{ needs.review.outputs.wanted }}
+          result: ${{ needs.review.outputs.result }}
+          ci-workflow: ${{ inputs.ci-workflow }}
+          policy-path: ${{ inputs.policy-path }}

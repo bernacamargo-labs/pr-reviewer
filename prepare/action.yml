@@ -1,0 +1,23 @@
+name: Prepare the review
+description: Find the pull request and say whether it needs a review.
+inputs:
+  token: {required: true, description: Read-only GITHUB_TOKEN}
+  pr-number: {required: false, description: Pull request to review}
+  head-sha: {required: false, description: Head commit, when there is no number}
+  ci-workflow: {required: false, description: Workflow file that must have passed}
+outputs:
+  pr: {description: Pull request number or empty, value: "${{ steps.plan.outputs.pr }}"}
+  sha: {description: Head commit, value: "${{ steps.plan.outputs.sha }}"}
+  base: {description: Base commit, value: "${{ steps.plan.outputs.base }}"}
+  review: {description: Whether to review, value: "${{ steps.plan.outputs.review }}"}
+runs:
+  using: composite
+  steps:
+    - id: plan
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        PR_NUMBER: ${{ inputs.pr-number }}
+        HEAD_SHA: ${{ inputs.head-sha }}
+        CI_WORKFLOW: ${{ inputs.ci-workflow }}
+      run: python3 "$GITHUB_ACTION_PATH/../src/prepare.py"

@@ -1,0 +1,25 @@
+name: Review with Claude
+description: Read-only review of the checkout in pr/ and the context in ctx/.
+inputs:
+  claude-token: {required: true, description: Claude Code OAuth token}
+  model: {required: true, description: Claude model}
+  base: {required: true, description: Base commit}
+  sha: {required: true, description: Head commit}
+outputs:
+  result: {description: Review as JSON, value: "${{ steps.claude.outputs.result }}"}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        BASE: ${{ inputs.base }}
+        SHA: ${{ inputs.sha }}
+      run: |
+        git -C pr diff --no-ext-diff --no-textconv "$BASE...$SHA" > ctx/diff.patch
+        npm install --global --no-fund --no-audit @anthropic-ai/claude-code@2.1.358
+    - id: claude
+      shell: bash
+      env:
+        CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.claude-token }}
+        MODEL: ${{ inputs.model }}
+      run: bash "$GITHUB_ACTION_PATH/../src/review.sh"
