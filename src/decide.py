@@ -65,5 +65,5 @@ def decide(files, changed_files, policy, result):
     if any(f["severity"] == "grave" for f in result["findings"]):
         return REQUEST_CHANGES, ["há achado grave"]
     if not result["review_complete"]:
-        return COMMENT, ["a revisão não cobriu o diff inteiro"]
+        return COMMENT, ["a revisão ficou incompleta ou com dúvida séria"]
     return APPROVE, ["fora dos caminhos vermelhos e sem achado grave"]
