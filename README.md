@@ -17,7 +17,16 @@ Vale a primeira linha que se aplica:
 
 Se o repo informa `ci-workflow`, o bot só revisa depois que esse CI passa. Um commit novo derruba a aprovação anterior quando o workflow roda de novo, não no instante do push.
 
-A aprovação ignora `green` e `default: red` da política: esses campos descrevem auto-merge, não aprovação.
+Um repo pode listar o que o bot pode aprovar, em `green.paths`. Com essa lista, um PR que toca qualquer outro caminho só recebe comentário. `red.paths` passa a ser opcional e, se existir, vence a lista verde:
+
+```yaml
+green:
+  paths:
+    - README.md
+    - "docs/**/*.md"
+```
+
+Sem `green.paths`, a aprovação ignora `green` e `default: red` da política: esses campos descrevem auto-merge, não aprovação.
 
 ## Onde ficam os achados
 
