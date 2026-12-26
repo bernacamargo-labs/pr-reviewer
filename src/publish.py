@@ -1,4 +1,4 @@
-"""Apply the policy and post the review. The only step that holds the App token."""
+"""Apply the policy and post the review as the App."""
 import os
 import sys
 import urllib.error
@@ -6,6 +6,7 @@ import urllib.error
 import yaml
 
 import gh
+import react
 from decide import decide
 from render import body, comments, parse_result, split_findings
 
@@ -77,6 +78,11 @@ def publish(app_token, read_token, repo, number, sha, workflow, policy_path, wan
 
 if __name__ == "__main__":
     e = os.environ
-    sys.exit(publish(e["APP_TOKEN"], e["GH_TOKEN"], e["GITHUB_REPOSITORY"], int(e["PR_NUMBER"]),
-                     e["HEAD_SHA"], e.get("CI_WORKFLOW"), e["POLICY_PATH"],
-                     e["REVIEW_WANTED"] == "true", e.get("RESULT", "")))
+    repo, number = e["GITHUB_REPOSITORY"], int(e["PR_NUMBER"])
+    try:
+        code = publish(e["APP_TOKEN"], e["GH_TOKEN"], repo, number,
+                       e["HEAD_SHA"], e.get("CI_WORKFLOW"), e["POLICY_PATH"],
+                       e["REVIEW_WANTED"] == "true", e.get("RESULT", ""))
+    finally:
+        react.clear(e["APP_TOKEN"], repo, number)
+    sys.exit(code)

@@ -28,6 +28,10 @@ green:
 
 Sem `green.paths`, a aprovação ignora `green` e `default: red` da política: esses campos descrevem auto-merge, não aprovação.
 
+## Enquanto revisa
+
+O bot reage ao PR com 👀 quando a revisão começa e tira a reação quando termina, mesmo se a revisão falhar. Se a execução for cancelada, a reação fica até a próxima revisão terminar. Uma falha ao reagir não impede a revisão.
+
 ## Onde ficam os achados
 
 Um achado em linha que o diff mostra vira comentário nessa linha. Os demais ficam no texto da revisão, com link para o arquivo. Se o GitHub recusar os comentários de linha, todos vão para o texto.
@@ -37,7 +41,7 @@ O bot não resolve comentários antigos: uma revisão nova pode repetir um achad
 ## Segurança
 
 - O Claude só tem ferramentas de leitura, presas às pastas do PR (`--restricted --safe-mode`), e não recebe token do GitHub.
-- O token do App só existe no job `publish`, que valida a resposta e aplica a regra em `src/decide.py`.
+- O token do App só existe nos jobs `start`, que reage ao PR, e `publish`, que valida a resposta e aplica a regra em `src/decide.py`. Nenhum dos dois roda o Claude.
 - A política é lida da branch padrão, nunca do PR.
 - PRs de fork são ignorados.
 
