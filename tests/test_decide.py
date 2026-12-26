@@ -75,3 +75,35 @@ def test_incomplete_input_never_approves():
     assert run(["web/a.ts"], total=2) == COMMENT
     assert run([]) == COMMENT
     assert run(["web/a.ts"], result(review_complete=False)) == COMMENT
+
+
+GREEN = {"green": {"paths": ["README.md", "docs/**/*.md"]}}
+
+
+def test_green_list_approves_only_what_it_names():
+    assert run(["README.md", "docs/a/b.md"], policy=GREEN) == APPROVE
+    assert run(["README.md", "json.py"], policy=GREEN) == COMMENT
+    assert run([{"filename": "docs/x.md", "previous_filename": "x.sh"}], policy=GREEN) == COMMENT
+
+
+def test_red_wins_over_the_green_list():
+    both = {**GREEN, "red": {"paths": ["docs/adr/**"]}}
+    assert run(["docs/a.md"], policy=both) == APPROVE
+    assert run(["docs/adr/1.md"], policy=both) == COMMENT
+    assert run([".github/x.md"], policy={"green": {"paths": ["**"]}}) == COMMENT
+
+
+def test_green_without_paths_changes_nothing():
+    assert run(["web/a.ts"], policy={**POLICY, "green": {"categories": ["tests_only"]}}) == APPROVE
+
+
+@pytest.mark.parametrize("green", ["README.md", ["README.md"], {"paths": []}, {"paths": None},
+                                   {"paths": "README.md"}, {"paths": [None]}])
+def test_malformed_green_list_never_approves(green):
+    assert run(["README.md"], policy={"green": green}) == COMMENT
+    assert run(["README.md"], policy={**POLICY, "green": green}) == COMMENT
+
+
+@pytest.mark.parametrize("red", [None, {}, {"paths": []}, {"categories": ["data_deletion"]}])
+def test_malformed_red_next_to_a_green_list_never_approves(red):
+    assert run(["README.md"], policy={**GREEN, "red": red}) == COMMENT

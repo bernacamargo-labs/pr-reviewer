@@ -25,16 +25,45 @@ def glob_to_regex(pattern):
     return re.compile(out + r"\Z", re.DOTALL)
 
 
-def red_paths(policy):
-    """The policy's red paths, or None when there is no usable list."""
-    if not isinstance(policy, dict) or not isinstance(policy.get("red"), dict):
-        return None
-    paths = policy["red"].get("paths")
+def path_list(section):
+    """The section's paths, or None when they are not a usable list."""
+    paths = section.get("paths") if isinstance(section, dict) else None
     if not isinstance(paths, list) or not paths:
         return None
     if not all(isinstance(p, str) and p for p in paths):
         return None
     return paths
+
+
+def has_green_list(policy):
+    """Whether the policy limits approvals to `green.paths`, well written or not.
+
+    A `green` mapping without `paths` describes auto-merge and does not count.
+    """
+    green = policy.get("green")
+    return "paths" in green if isinstance(green, dict) else green is not None
+
+
+def red_paths(policy):
+    """The red paths, [] when a green list stands alone, None without a usable policy."""
+    if not isinstance(policy, dict):
+        return None
+    if has_green_list(policy):
+        if path_list(policy["green"]) is None:
+            return None
+        if "red" not in policy:
+            return []
+    return path_list(policy.get("red"))
+
+
+def matching(names, patterns):
+    regexes = [glob_to_regex(p) for p in patterns]
+    return [n for n in names if any(r.match(n) for r in regexes)]
+
+
+def shown(names):
+    more = f" e mais {len(names) - 5}" if len(names) > 5 else ""
+    return ", ".join(f"`{n}`" for n in names[:5]) + more
 
 
 def touched(files):
@@ -55,11 +84,15 @@ def decide(files, changed_files, policy, result):
     if not files or len(files) != changed_files:
         return COMMENT, ["a lista de arquivos do PR veio incompleta"]
 
-    regexes = [glob_to_regex(p) for p in ALWAYS_RED + paths]
-    red = [n for n in touched(files) if any(r.match(n) for r in regexes)]
+    names = touched(files)
+    red = matching(names, ALWAYS_RED + paths)
     if red:
-        more = f" e mais {len(red) - 5}" if len(red) > 5 else ""
-        return COMMENT, ["caminho vermelho: " + ", ".join(f"`{n}`" for n in red[:5]) + more]
+        return COMMENT, ["caminho vermelho: " + shown(red)]
+    if has_green_list(policy):
+        green = matching(names, path_list(policy["green"]))
+        if len(green) != len(names):
+            return COMMENT, ["fora da lista do que o bot pode aprovar: "
+                             + shown([n for n in names if n not in green])]
     if result["red_categories"]:
         return COMMENT, ["categoria vermelha: " + ", ".join(result["red_categories"])]
     if any(f["severity"] == "grave" for f in result["findings"]):
