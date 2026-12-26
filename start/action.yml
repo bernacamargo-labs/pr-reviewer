@@ -1,0 +1,19 @@
+name: Show that a review is running
+description: Add an eyes reaction, as the App, when the pull request needs a review.
+inputs:
+  app-token: {required: true, description: App token with pull-requests write}
+  token: {required: true, description: Read-only GITHUB_TOKEN}
+  pr-number: {required: false, description: Pull request to review}
+  head-sha: {required: false, description: Head commit, when there is no number}
+  ci-workflow: {required: false, description: Workflow file that must have passed}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        APP_TOKEN: ${{ inputs.app-token }}
+        GH_TOKEN: ${{ inputs.token }}
+        PR_NUMBER: ${{ inputs.pr-number }}
+        HEAD_SHA: ${{ inputs.head-sha }}
+        CI_WORKFLOW: ${{ inputs.ci-workflow }}
+      run: python3 "$GITHUB_ACTION_PATH/../src/react.py"

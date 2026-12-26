@@ -6,6 +6,7 @@ import pytest
 import gh
 import prepare
 import publish
+import react
 from render import MARKER, body, diff_lines, parse_result, split_findings
 
 REPO, SHA, OLD = "o/r", "a" * 40, "b" * 40
@@ -27,6 +28,11 @@ class Fake:
     def call(self, token, method, path, data=None, accept=""):
         if method != "GET":
             assert token == "app", "writes must use the App token"
+            if "/reactions" in path:
+                if self.refuse:
+                    raise gh.urllib.error.HTTPError(path, self.refuse, "no", {}, None)
+                self.writes.append((method, path, data))
+                return {"id": 9}
             if data.get("comments") and self.refuse:
                 raise gh.urllib.error.HTTPError(path, self.refuse, "no", {}, None)
             self.writes.append((method, path, data))
@@ -186,3 +192,31 @@ def test_nothing_is_lost_past_the_limit():
     many = [finding(2) for _ in range(25)] + [finding(2, severity="grave")]
     inline, rest = split_findings(many, [{"filename": "web/a.ts", "patch": PATCH}])
     assert (len(inline), len(rest)) == (20, 6) and inline[0]["severity"] == "grave"
+
+
+def start(number=None):
+    react.start("app", "read", REPO, number, SHA, "ci.yml")
+
+
+def test_reacts_only_when_a_review_starts(monkeypatch):
+    f = Fake(monkeypatch)
+    start()
+    assert f.writes == [("POST", f"/repos/{REPO}/issues/7/reactions", {"content": "eyes"})]
+    for skipped in ({"ci": "failure"}, {"head_repo": "x/r"}, {"reviews": [review(sha=SHA)]}):
+        f = Fake(monkeypatch, **skipped)
+        start()
+        assert f.writes == []
+
+
+def test_removes_its_own_reaction(monkeypatch):
+    f = Fake(monkeypatch)
+    react.clear("app", REPO, 7)
+    assert f.writes[-1] == ("DELETE", f"/repos/{REPO}/issues/7/reactions/9", None)
+
+
+def test_a_refused_reaction_does_not_stop_the_review(monkeypatch, capsys):
+    f = Fake(monkeypatch)
+    f.refuse = 403
+    start()
+    react.clear("app", REPO, 7)
+    assert "could not add" in capsys.readouterr().out
