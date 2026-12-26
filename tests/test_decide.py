@@ -46,9 +46,18 @@ def test_grave_finding_requests_changes():
     assert run(["web/a.ts"], grave()) == REQUEST_CHANGES
 
 
-@pytest.mark.parametrize("res", [None, grave()])
-def test_red_path_only_ever_comments(res):
-    assert run(["web/a.ts", "infra/deploy.sh"], res) == COMMENT
+def test_grave_finding_wins_over_every_comment_rule():
+    assert run(["web/a.ts", "infra/deploy.sh"], grave()) == REQUEST_CHANGES
+    assert run([".github/workflows/x.yml"], grave()) == REQUEST_CHANGES
+    assert run(["web/a.ts"], {**grave(), "red_categories": ["data_deletion"]}) == REQUEST_CHANGES
+    assert run(["web/a.ts"], {**grave(), "review_complete": False}) == REQUEST_CHANGES
+    assert run(["web/a.ts"], grave(), policy=None) == REQUEST_CHANGES
+    assert run(["web/a.ts"], grave(), total=2) == REQUEST_CHANGES
+
+
+def test_red_path_without_a_grave_finding_comments():
+    assert run(["web/a.ts", "infra/deploy.sh"]) == COMMENT
+    assert run(["infra/deploy.sh"], result(findings=[{"severity": "medio"}])) == COMMENT
 
 
 def test_rename_out_of_a_red_path_is_red():
