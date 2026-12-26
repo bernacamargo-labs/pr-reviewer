@@ -48,7 +48,13 @@ def touched(files):
 
 
 def decide(files, changed_files, policy, result):
-    """Return (event, reasons). Anything unclear ends in COMMENT, never APPROVE."""
+    """Return (event, reasons).
+
+    A grave finding always requests changes, red path or not. Otherwise anything
+    unclear ends in COMMENT, never APPROVE.
+    """
+    if any(f["severity"] == "grave" for f in result["findings"]):
+        return REQUEST_CHANGES, ["há achado grave"]
     paths = red_paths(policy)
     if paths is None:
         return COMMENT, ["o repositório não tem uma política com caminhos vermelhos"]
@@ -62,8 +68,6 @@ def decide(files, changed_files, policy, result):
         return COMMENT, ["caminho vermelho: " + ", ".join(f"`{n}`" for n in red[:5]) + more]
     if result["red_categories"]:
         return COMMENT, ["categoria vermelha: " + ", ".join(result["red_categories"])]
-    if any(f["severity"] == "grave" for f in result["findings"]):
-        return REQUEST_CHANGES, ["há achado grave"]
     if not result["review_complete"]:
         return COMMENT, ["a revisão ficou incompleta ou com dúvida séria"]
     return APPROVE, ["fora dos caminhos vermelhos e sem achado grave"]

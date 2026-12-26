@@ -4,13 +4,15 @@ Revisa os PRs dos repos da `bernacamargo-labs` com o Claude e publica o resultad
 
 ## Como decide
 
+Vale a primeira linha que se aplica:
+
 | Situação | Resultado |
 |---|---|
+| Achado grave | pede mudanças |
 | Toca um caminho de `red.paths` ou `.github/**` | só comentário |
 | O Claude marca uma categoria vermelha (segurança alta, exclusão de dados, API pública) | só comentário |
 | Repo sem `.github/auto-merge-policy.yml` na branch padrão | só comentário |
 | Revisão incompleta ou com dúvida séria, ou lista de arquivos incompleta | só comentário |
-| Achado grave | pede mudanças |
 | Nenhum dos casos acima | aprova |
 
 Se o repo informa `ci-workflow`, o bot só revisa depois que esse CI passa. Um commit novo derruba a aprovação anterior quando o workflow roda de novo, não no instante do push.
