@@ -7,6 +7,12 @@ APPROVE, REQUEST_CHANGES, COMMENT = "APPROVE", "REQUEST_CHANGES", "COMMENT"
 # able to get the policy or the workflow that reviews it approved by the bot.
 ALWAYS_RED = [".github/**"]
 
+CATEGORY_LABELS = {
+    "security_high_or_critical": "mudança de segurança alta ou crítica",
+    "data_deletion": "exclusão de dados",
+    "public_api_change": "mudança na API pública",
+}
+
 
 def glob_to_regex(pattern):
     """`**` crosses directories, `*` does not; `**/x` also matches `x`."""
@@ -62,8 +68,10 @@ def matching(names, patterns):
 
 
 def shown(names):
-    more = f" e mais {len(names) - 5}" if len(names) > 5 else ""
-    return ", ".join(f"`{n}`" for n in names[:5]) + more
+    items = [f"`{n}`" for n in names[:5]]
+    if len(names) > 5:
+        items.append(f"mais {len(names) - 5}")
+    return " e ".join(filter(None, [", ".join(items[:-1]), items[-1]]))
 
 
 def touched(files):
@@ -76,31 +84,38 @@ def touched(files):
     return sorted(names)
 
 
+def needs_human(names):
+    verb = "precisa" if len(names) == 1 else "precisam"
+    return f"Não aprovei porque {shown(names)} {verb} de aprovação humana."
+
+
 def decide(files, changed_files, policy, result):
-    """Return (event, reasons).
+    """Return (event, why the bot did not approve; "" when the event says it all).
 
     A grave finding always requests changes, red path or not. Otherwise anything
     unclear ends in COMMENT, never APPROVE.
     """
     if any(f["severity"] == "grave" for f in result["findings"]):
-        return REQUEST_CHANGES, ["há achado grave"]
+        return REQUEST_CHANGES, ""
     paths = red_paths(policy)
+    if policy is None:
+        return COMMENT, "Neste repositório eu não aprovo PRs."
     if paths is None:
-        return COMMENT, ["o repositório não tem uma política com caminhos vermelhos"]
+        return COMMENT, "Não aprovei porque a política deste repositório está inválida."
     if not files or len(files) != changed_files:
-        return COMMENT, ["a lista de arquivos do PR veio incompleta"]
+        return COMMENT, "Não aprovei porque a lista de arquivos do PR veio incompleta."
 
     names = touched(files)
     red = matching(names, ALWAYS_RED + paths)
     if red:
-        return COMMENT, ["caminho vermelho: " + shown(red)]
+        return COMMENT, needs_human(red)
     if has_green_list(policy):
         green = matching(names, path_list(policy["green"]))
         if len(green) != len(names):
-            return COMMENT, ["fora da lista do que o bot pode aprovar: "
-                             + shown([n for n in names if n not in green])]
+            return COMMENT, needs_human([n for n in names if n not in green])
     if result["red_categories"]:
-        return COMMENT, ["categoria vermelha: " + ", ".join(result["red_categories"])]
+        labels = ", ".join(CATEGORY_LABELS[c] for c in result["red_categories"])
+        return COMMENT, f"Não aprovei porque o PR precisa de aprovação humana: {labels}."
     if not result["review_complete"]:
-        return COMMENT, ["a revisão ficou incompleta ou com dúvida séria"]
-    return APPROVE, ["fora dos caminhos vermelhos e sem achado grave"]
+        return COMMENT, "Não aprovei porque a revisão ficou incompleta."
+    return APPROVE, ""

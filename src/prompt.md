@@ -32,7 +32,8 @@ Relate só o que o PR causa ou piora. Não relate gosto, formatação nem risco 
 Se uma suspeita grave não puder ser confirmada nem descartada pela leitura, não a relate como achado: use `review_complete: false` e explique a dúvida no `summary`.
 
 ## Campos
-- `summary`: 2 a 4 frases em português: o que o PR faz, sua conclusão e o que não deu para verificar. Não diga que está aprovado nem que rodou testes.
+- `summary`: até 2 frases curtas em português, para quem abriu o PR: o que ele faz e a conclusão que importa para o merge. Se `review_complete` for `false`, explique aqui a dúvida. O texto publicado já mostra a quantidade de achados e a decisão: não repita isso, não conte como revisou e não diga que rodou testes.
+- `unverified`: uma frase curta com o que é preciso conferir fora da leitura antes do merge, como a execução real de um script que o CI não cobre. Comece direto pelo item, sem "não verificado". Vazio se não houver nada específico; que a revisão é só leitura já se sabe.
 - `review_complete`: `true` só se você leu o diff inteiro e não restou suspeita grave.
 - `red_categories`, vazio se nenhuma se aplica. Na dúvida, inclua:
   - `security_high_or_critical`: corrige ou introduz falha de segurança alta ou crítica.

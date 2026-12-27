@@ -134,7 +134,7 @@ def test_body_neutralizes_pings_and_hidden_text():
     res = parse_result(json.dumps({
         "summary": "oi @alguem <!-- x -->", "review_complete": True, "red_categories": [],
         "findings": [{"severity": "baixo", "file": "a b.ts", "line": 3, "title": "t", "detail": "d"}]}))
-    text = body("COMMENT", ["r"], res, REPO, SHA, [], res["findings"])
+    text = body("COMMENT", "r", res, REPO, SHA, [], res["findings"])
     assert "@alguem" not in text and text.count("<!--") == 1
     assert f"/blob/{SHA}/a%20b.ts#L3" in text
 
@@ -163,18 +163,17 @@ def test_findings_go_to_the_line_or_to_the_text(monkeypatch):
     review = f.writes[-1][2]
     assert [(c["path"], c["line"], c["side"]) for c in review["comments"]] == [("web/a.ts", 2, "RIGHT")]
     assert "@x" not in review["comments"][0]["body"]
-    assert "linha: 1." in review["body"]
+    assert "**Aprovado. 3 achados médios.**" in review["body"]
     assert "longe" in review["body"] and "outro" in review["body"]
-    assert "Nenhum achado" not in review["body"]
 
 
 def test_only_line_comments(monkeypatch):
     f = Fake(monkeypatch)
     f.files[0]["patch"] = PATCH
-    f.publish(raw(finding(2, severity="grave")))
+    f.publish(raw(finding(2, severity="grave", title="senha\npública")))
     review = f.writes[-1][2]
     assert review["event"] == "REQUEST_CHANGES" and len(review["comments"]) == 1
-    assert "Nenhum achado" not in review["body"]
+    assert "**Precisa de correção: 1 achado grave.**\n\n- senha pública\n" in review["body"]
 
 
 def test_refused_line_comments_fall_back_to_the_text(monkeypatch):
@@ -192,6 +191,34 @@ def test_nothing_is_lost_past_the_limit():
     many = [finding(2) for _ in range(25)] + [finding(2, severity="grave")]
     inline, rest = split_findings(many, [{"filename": "web/a.ts", "patch": PATCH}])
     assert (len(inline), len(rest)) == (20, 6) and inline[0]["severity"] == "grave"
+
+
+def rendered(event="COMMENT", reason="", found=(), **fields):
+    res = parse_result(json.dumps({**json.loads(raw(*found)), **fields}))
+    return body(event, reason, res, REPO, SHA, [], res["findings"])
+
+
+@pytest.mark.parametrize("event,severities,complete,expected", [
+    ("APPROVE", [], True, "Aprovado. Nenhum achado."),
+    ("APPROVE", ["baixo", "medio", "medio"], True, "Aprovado. 2 achados médios e 1 baixo."),
+    ("REQUEST_CHANGES", ["grave", "medio", "baixo", "baixo"], True,
+     "Precisa de correção: 1 achado grave, 1 médio e 2 baixos."),
+    ("COMMENT", [], True, "Nenhum achado."),
+    ("COMMENT", ["baixo"], True, "Nada grave. 1 achado baixo."),
+    ("COMMENT", [], False, "Revisão incompleta."),
+    ("COMMENT", ["medio"], False, "Revisão incompleta. 1 achado médio até aqui."),
+])
+def test_headline_tells_the_outcome(event, severities, complete, expected):
+    text = rendered(event, found=[finding(1, severity=s) for s in severities], review_complete=complete)
+    assert text.split("\n")[1] == f"**{expected}**"
+
+
+def test_unverified_and_reason_show_only_when_there_is_something_to_say():
+    text = rendered()
+    assert "Não verificado" not in text and text.endswith(f"\n_Commit `{SHA[:12]}`._")
+    text = rendered(reason="Porque sim.", unverified="o script @x")
+    assert "**Não verificado:** o script @\u200bx" in text
+    assert text.endswith(f"\n_Porque sim. Commit `{SHA[:12]}`._")
 
 
 def start(number=None):
