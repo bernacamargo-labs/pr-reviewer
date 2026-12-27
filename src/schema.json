@@ -1,9 +1,10 @@
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["summary", "review_complete", "red_categories", "findings"],
+  "required": ["summary", "unverified", "review_complete", "red_categories", "findings"],
   "properties": {
     "summary": {"type": "string"},
+    "unverified": {"type": "string"},
     "review_complete": {"type": "boolean"},
     "red_categories": {
       "type": "array",

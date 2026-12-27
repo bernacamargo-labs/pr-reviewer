@@ -116,3 +116,16 @@ def test_malformed_green_list_never_approves(green):
 @pytest.mark.parametrize("red", [None, {}, {"paths": []}, {"categories": ["data_deletion"]}])
 def test_malformed_red_next_to_a_green_list_never_approves(red):
     assert run(["README.md"], policy={**GREEN, "red": red}) == COMMENT
+
+
+def test_reason_is_a_sentence_for_the_author():
+    def why(names, policy, **fields):
+        return decide([{"filename": n} for n in names], len(names), policy, {**result(), **fields})[1]
+
+    red = {"red": {"paths": ["infra/**"]}}
+    assert why(["web/a"], red) == ""
+    assert why(["infra/a"], red) == "Não aprovei porque `infra/a` precisa de aprovação humana."
+    assert why(["infra/a", "infra/b"], red) == "Não aprovei porque `infra/a` e `infra/b` precisam de aprovação humana."
+    assert why(["web/a"], None) == "Neste repositório eu não aprovo PRs."
+    assert "inválida" in why(["web/a"], {"red": {}})
+    assert why(["web/a"], red, red_categories=["data_deletion"]).endswith("humana: exclusão de dados.")

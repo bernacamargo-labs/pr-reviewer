@@ -32,6 +32,10 @@ Sem `green.paths`, a aprovação ignora `green` e `default: red` da política: e
 
 O bot reage ao PR com 👀 quando a revisão começa e tira a reação quando termina, mesmo se a revisão falhar. Se a execução for cancelada, a reação fica até a próxima revisão terminar. Uma falha ao reagir não impede a revisão.
 
+## O texto da revisão
+
+A primeira linha diz o resultado: `Aprovado`, `Precisa de correção`, `Nada grave`, `Nenhum achado` ou `Revisão incompleta`, com a quantidade de achados por gravidade. Depois vêm os títulos dos achados graves, um resumo de até 2 frases e, se houver, o que ficou sem verificar. O rodapé diz por que o bot não aprovou e qual commit ele leu.
+
 ## Onde ficam os achados
 
 Um achado em linha que o diff mostra vira comentário nessa linha. Os demais ficam no texto da revisão, com link para o arquivo. Se o GitHub recusar os comentários de linha, todos vão para o texto.

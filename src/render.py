@@ -3,16 +3,12 @@ import json
 import re
 from urllib.parse import quote
 
+from decide import APPROVE, CATEGORY_LABELS, REQUEST_CHANGES
+
 MARKER = "<!-- pr-reviewer -->"
 MAX_LISTED = 20
-CATEGORIES = {"security_high_or_critical", "data_deletion", "public_api_change"}
 SEVERITIES = ["grave", "medio", "baixo"]
 LABELS = {"grave": "Grave", "medio": "Médio", "baixo": "Baixo"}
-HEADLINES = {
-    "APPROVE": "**Aprovado.**",
-    "REQUEST_CHANGES": "**Mudanças pedidas.**",
-    "COMMENT": "**Só comentário: a decisão é sua.**",
-}
 
 
 def parse_result(raw):
@@ -23,9 +19,10 @@ def parse_result(raw):
     ok = (
         isinstance(r, dict)
         and isinstance(r.get("summary"), str)
+        and isinstance(r.setdefault("unverified", ""), str)
         and isinstance(r.get("review_complete"), bool)
         and isinstance(r.get("red_categories"), list)
-        and all(c in CATEGORIES for c in r["red_categories"])
+        and all(c in CATEGORY_LABELS for c in r["red_categories"])
         and isinstance(r.get("findings"), list)
         and all(
             isinstance(f, dict)
@@ -76,11 +73,38 @@ def comments(inline):
             for f in inline]
 
 
-def body(event, reasons, result, repo, sha, inline, rest):
-    lines = [MARKER, f"{HEADLINES[event]} Motivo: {'; '.join(reasons)}.", ""]
+def count(findings):
+    """Like `1 achado grave, 2 médios e 1 baixo`; empty without findings."""
+    parts = []
+    for s in SEVERITIES:
+        n = sum(f["severity"] == s for f in findings)
+        if n:
+            noun = "" if parts else "achado " if n == 1 else "achados "
+            parts.append(f"{n} {noun}{LABELS[s].lower()}{'s' if n > 1 else ''}")
+    return " e ".join(filter(None, [", ".join(parts[:-1]), *parts[-1:]]))
+
+
+def headline(event, result):
+    """The outcome of the review, not what the bot is allowed to do."""
+    found = count(result["findings"])
+    if event == REQUEST_CHANGES:
+        return f"Precisa de correção: {found}."
+    if event == APPROVE:
+        return f"Aprovado. {found or 'Nenhum achado'}."
+    if not result["review_complete"]:
+        return "Revisão incompleta." + (f" {found} até aqui." if found else "")
+    return f"Nada grave. {found}." if found else "Nenhum achado."
+
+
+def body(event, reason, result, repo, sha, inline, rest):
+    lines = [MARKER, f"**{headline(event, result)}**", ""]
+    # A grave finding outside the diff is already listed in full below.
+    grave = [f for f in inline if f["severity"] == "grave"]
+    if grave:
+        lines += [f"- {clean(f['title'], 200)}".replace("\n", " ") for f in grave] + [""]
     lines += [clean(result["summary"], 3000), ""]
-    if inline:
-        lines += [f"Achados comentados na linha: {len(inline)}.", ""]
+    if result["unverified"].strip():
+        lines += [f"**Não verificado:** {clean(result['unverified'], 600)}", ""]
     if rest:
         lines.append("**Achados fora das linhas do diff**" if inline else "**Achados**")
         for f in rest[:MAX_LISTED]:
@@ -93,7 +117,6 @@ def body(event, reasons, result, repo, sha, inline, rest):
             lines.append(f"- **{LABELS[f['severity']]}** · [`{where}`]({url}): {title}\n  {detail}")
         if len(rest) > MAX_LISTED:
             lines.append(f"- E mais {len(rest) - MAX_LISTED} achados não listados.")
-    elif not inline:
-        lines.append("Nenhum achado.")
-    lines += ["", f"_Revisão automática do commit `{sha[:12]}`._"]
+        lines.append("")
+    lines.append(f"_{reason} Commit `{sha[:12]}`._" if reason else f"_Commit `{sha[:12]}`._")
     return "\n".join(lines)

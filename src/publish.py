@@ -54,14 +54,14 @@ def publish(app_token, read_token, repo, number, sha, workflow, policy_path, wan
         print("CI is no longer green; nothing posted")
         return 0
 
-    event, reasons = decide(files, pr["changed_files"], policy, result)
+    event, reason = decide(files, pr["changed_files"], policy, result)
     dismiss(app_token, read_token, repo, number, {"APPROVED", "CHANGES_REQUESTED"},
             "Substituída por uma revisão mais nova.")
 
     def post(inline, rest):
         gh.call(app_token, "POST", f"/repos/{repo}/pulls/{number}/reviews",
                 {"commit_id": sha, "event": event, "comments": comments(inline),
-                 "body": body(event, reasons, result, repo, sha, inline, rest)})
+                 "body": body(event, reason, result, repo, sha, inline, rest)})
 
     inline, rest = split_findings(result["findings"], files)
     try:
@@ -72,7 +72,7 @@ def publish(app_token, read_token, repo, number, sha, workflow, policy_path, wan
             raise
         print("GitHub refused the line comments; posting every finding in the text")
         post(*split_findings(result["findings"], []))
-    print(f"posted {event}: {'; '.join(reasons)}")
+    print(f"posted {event} {reason}".rstrip())
     return 0
 
 
